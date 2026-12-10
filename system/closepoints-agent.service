@@ -1,0 +1,15 @@
+[Unit]
+Description=ClosePoints Production Screens - device agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@AGENT_USER@
+ExecStart=/usr/bin/python3 @INSTALL_DIR@/agent/agent.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

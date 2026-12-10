@@ -1,0 +1,10 @@
+[Unit]
+Description=ClosePoints Production Screens - check for updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

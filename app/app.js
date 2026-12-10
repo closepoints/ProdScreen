@@ -1,0 +1,494 @@
+/* ClosePoints Production Screens – screen app.
+   Reads the device state from the local agent (/api/state) and draws the payload that
+   Business Central built. All numbers, texts and colours arrive ready-made; this file
+   only lays them out. Without an agent or without a hub it runs the built-in demo. */
+(function () {
+  'use strict';
+
+  var stage = document.getElementById('stage');
+  // ?demo=0..4 pins one demo view (0 one line, 1 rows, 2 plant, 3 and 4 other lines)
+  var pinnedDemo = parseInt(new URLSearchParams(location.search).get('demo'), 10);
+  var app = { state: null, bootVersion: null, reloadToken: null, demo: false, demoStart: Date.now(),
+              planReached: {}, celebrateUntil: 0, celebrateText: '', lastPayloadKey: '' };
+
+  // ---------- helpers ----------
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined && text !== null) { e.textContent = String(text); }
+    return e;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function clock(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function hhmm(iso) { var d = new Date(iso); return isNaN(d) ? '' : clock(d); }
+  function dayOrTime(iso) {
+    var d = new Date(iso); if (isNaN(d)) { return ''; }
+    var now = new Date();
+    if (d.toDateString() === now.toDateString()) { return clock(d); }
+    return d.toLocaleDateString(undefined, { weekday: 'short' });
+  }
+  function colorVar(c) { return 'var(--' + (c || 'neutral') + ')'; }
+
+  // Scale the 1920 x 1080 stage to whatever the TV reports.
+  function fit() {
+    var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stage.style.transform = 'translate(' + ((window.innerWidth - 1920 * s) / 2) + 'px,' +
+      ((window.innerHeight - 1080 * s) / 2) + 'px) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  // Biggest font size at which the text fits the box (numbers are condensed).
+  function fitSize(text, width, height, ratio) {
+    var len = Math.max(1, String(text || '').length);
+    return Math.max(18, Math.floor(Math.min(height, width / (len * (ratio || 0.5)))));
+  }
+
+  // ---------- widgets ----------
+  function tile(w) {
+    var t = el('div', 'tile ' + (w.style || 'fill') + ' ' + (w.color || 'neutral'));
+    t.style.gridColumn = w.col + ' / span ' + w.colSpan;
+    t.style.gridRow = w.row + ' / span ' + w.rowSpan;
+    return t;
+  }
+
+  function numberWidget(w, t, box) {
+    var compact = box.h < 200 || box.w < 300;
+    if (compact) { t.classList.add('compact'); }
+    if (w.label) { t.appendChild(el('div', 'lbl', w.label)); }
+    var secCount = (w.secondary || []).length + (w.word ? 1 : 0);
+    var labelH = compact ? 28 : 40;
+    var secH = compact ? 30 : 38;
+    var avail = box.h - 32 - labelH - Math.min(secCount, compact ? 1 : 3) * secH;
+    var mainText = (w.main || '') + (w.symbol ? ' ' : '');
+    var size = fitSize(mainText + (w.symbol || ''), box.w - (compact ? 24 : 40), Math.max(36, avail / 0.92), 0.56);
+    var row = el('div', 'main-row');
+    if (w.symbol && w.type !== 'OutputVsPace') { row.appendChild(el('span', 'sym', w.symbol)); }
+    var main = el('div', 'n main', w.main);
+    main.style.fontSize = size + 'px';
+    row.style.fontSize = size + 'px';
+    row.appendChild(main);
+    t.appendChild(row);
+    var foot = el('div', 'foot');
+    if (w.word) {
+      var word = el('div', 'word', (w.type === 'OutputVsPace' && w.symbol ? w.symbol + ' ' : '') + w.word);
+      foot.appendChild(word);
+    }
+    var max = compact ? 1 : 3;
+    (w.secondary || []).slice(0, max).forEach(function (s) { foot.appendChild(el('div', 'sec fill-muted', s)); });
+    t.appendChild(foot);
+  }
+
+  function bandWidget(w, t, line, box) {
+    t.className = 'tile band fill ' + (line.stateColor || 'neutral');
+    t.style.gridColumn = w.col + ' / span ' + w.colSpan;
+    t.style.gridRow = w.row + ' / span ' + w.rowSpan;
+    var nameSize = Math.min(box.h * 0.6, 112, (box.w * 0.58) / (Math.max(4, (line.name || '').length) * 0.48));
+    var nm = el('div', 'n bname', line.name);
+    nm.style.whiteSpace = 'nowrap';
+    nm.style.fontSize = nameSize + 'px';
+    t.appendChild(nm);
+    var narrow = box.w < 700;
+    var st = el('div', 'bstate', narrow && line.state === 'running' ? (line.stateSymbol || '') :
+      (line.stateSymbol ? line.stateSymbol + ' ' : '') + (narrow && line.state === 'changeover' ? 'C/O' : (narrow && line.state === 'stopped' ? 'STOP' : (line.stateText || ''))));
+    if (narrow) { st.style.fontSize = '28px'; st.style.padding = '6px 14px'; }
+    t.appendChild(st);
+    if (box.w > 700) {
+      var item = el('div', 'bitem');
+      var d = el('div', null, (line.order && line.order.description) || '');
+      d.style.fontSize = Math.min(42, box.h * 0.32) + 'px'; d.style.fontWeight = 700;
+      item.appendChild(d);
+      if (box.h > 110 && line.order && line.order.no) {
+        item.appendChild(el('div', 'fill-muted', line.order.no + ' · ' + Math.round(line.order.done || 0).toLocaleString() +
+          ' / ' + Math.round(line.order.quantity || 0).toLocaleString() + ' on order')).style.fontSize = '30px';
+      }
+      t.appendChild(item);
+    }
+    if (box.w > 1100) {
+      var c = el('div', 'n live-clock', clock(new Date()));
+      c.style.fontSize = Math.min(112, box.h * 0.62) + 'px';
+      t.appendChild(c);
+    }
+  }
+
+  function hoursWidget(w, t, series) {
+    t.appendChild(el('div', 'lbl muted', w.label || 'Hour by hour'));
+    var h = el('div', 'hours');
+    var bars = el('div', 'bars');
+    var axis = el('div', 'axis');
+    var max = 1;
+    (series || []).forEach(function (s) { max = Math.max(max, s.plan || 0, s.actual || 0); });
+    var planAvg = 0, n = 0;
+    (series || []).forEach(function (s) { if (s.plan > 0) { planAvg += s.plan; n++; } });
+    planAvg = n ? planAvg / n : 0;
+    (series || []).forEach(function (s) {
+      var b = el('div', 'b ' + (s.future ? 'neutral' : (s.color || 'neutral')) + (s.current ? ' current' : ''));
+      b.style.height = (s.future ? 2 : Math.max(2, (s.actual || 0) / max * 100)) + '%';
+      bars.appendChild(b);
+      axis.appendChild(el('span', s.current ? 'now' : '', s.label));
+    });
+    if (planAvg) {
+      var p = el('div', 'plan'); p.style.bottom = (planAvg / max * 100) + '%'; bars.appendChild(p);
+    }
+    h.appendChild(bars); h.appendChild(axis); t.appendChild(h);
+  }
+
+  function twoBarsWidget(w, t) {
+    t.appendChild(el('div', 'lbl', w.label || 'Time vs output'));
+    var g = el('div', 'twobars');
+    [['Time', w.timePct, '#111'], ['Output', w.outputPct, '#fff']].forEach(function (r) {
+      g.appendChild(el('span', null, r[0]));
+      var tr = el('div', 't'); var f = el('div'); f.style.width = Math.min(100, r[1] || 0) + '%'; f.style.background = r[2];
+      tr.appendChild(f); g.appendChild(tr);
+      g.appendChild(el('span', null, Math.round(r[1] || 0) + '%'));
+    });
+    t.appendChild(g);
+  }
+
+  function listWidget(w, t, items, kind) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.appendChild(el('div', 'lbl muted', w.label));
+    var l = el('div', 'list');
+    (items || []).slice(0, 5).forEach(function (it) {
+      var li = el('div', 'li');
+      if (kind === 'next') {
+        li.appendChild(el('span', 'k', dayOrTime(it.start)));
+        li.appendChild(el('span', 'd', it.description));
+        li.appendChild(el('span', 'q', Math.round(it.quantity).toLocaleString()));
+      } else if (kind === 'stops') {
+        li.appendChild(el('span', 'd', it.description));
+        li.appendChild(el('span', 'q', it.minutes + ' min'));
+      } else {
+        li.appendChild(el('span', 'd', it.name || it.text));
+        li.appendChild(el('span', 'q', it.main || ''));
+      }
+      l.appendChild(li);
+    });
+    if (!items || !items.length) { l.appendChild(el('div', 'li muted', '—')); }
+    t.appendChild(l);
+  }
+
+  function shiftsWidget(w, t) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.appendChild(el('div', 'lbl muted', w.label || 'Shift vs shift'));
+    var g = el('div', 'sbars');
+    (w.items || []).forEach(function (s) {
+      g.appendChild(el('span', null, s.shift));
+      var tr = el('div', 't'); var f = el('div');
+      f.style.width = Math.min(100, s.pct || 0) + '%'; f.style.background = colorVar(s.color);
+      tr.appendChild(f); g.appendChild(tr);
+      g.appendChild(el('span', null, Math.round(s.pct || 0) + '%'));
+    });
+    t.appendChild(g);
+  }
+
+  function lineGridWidget(w, t, box) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.style.padding = '0'; t.style.background = 'transparent';
+    var items = w.items || [];
+    var cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(items.length * box.w / box.h))));
+    var g = el('div', 'lgrid');
+    g.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+    g.style.gridAutoRows = 'minmax(0, 1fr)';
+    var rowsN = Math.max(1, Math.ceil(items.length / cols));
+    var th = (box.h - 12 * (rowsN - 1)) / rowsN;
+    var tw = (box.w - 12 * (cols - 1)) / cols;
+    items.forEach(function (it) {
+      var c = it.state === 'stopped' ? 'red' : (it.state === 'changeover' ? 'blue' : (it.state === 'offShift' || it.state === 'noOrder' ? 'neutral' : it.color));
+      var lt = el('div', 'lt');
+      lt.style.background = colorVar(c);
+      lt.style.color = c === 'amber' ? '#111' : '#fff';
+      var top = el('div', 'top');
+      var nm = el('span', 'n nm', it.name); nm.style.fontSize = Math.min(44, th * 0.24, tw / (Math.max(4, it.name.length) * 0.5)) + 'px';
+      top.appendChild(nm);
+      var stTxt = it.state === 'stopped' ? '■ STOP' : (it.state === 'changeover' ? '⟳ C/O' : (it.stateSymbol || ''));
+      var stn = el('span', 'st', stTxt); stn.style.fontSize = Math.min(26, th * 0.16) + 'px';
+      top.appendChild(stn);
+      lt.appendChild(top);
+      var pcn = el('div', 'n pc', it.main); pcn.style.fontSize = Math.min(96, th * 0.46, tw / 3.2) + 'px';
+      lt.appendChild(pcn);
+      var dln = el('div', 'dl', (it.symbol || '') + ' ' + it.delta); dln.style.fontSize = Math.min(28, th * 0.17) + 'px';
+      lt.appendChild(dln);
+      g.appendChild(lt);
+    });
+    t.appendChild(g);
+  }
+
+  function heatWidget(w, t) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.appendChild(el('div', 'lbl muted', w.label || 'Hour by hour'));
+    var items = w.items || [];
+    var hours = (items[0] && items[0].hours) || [];
+    var cols = '210px repeat(' + Math.max(1, hours.length) + ', minmax(0, 1fr))';
+    var heat = el('div', 'heat');
+    var head = el('div', 'hr'); head.style.gridTemplateColumns = cols; head.style.flex = '0 0 36px';
+    head.appendChild(el('span'));
+    hours.forEach(function (h) { head.appendChild(el('span', 'muted', h.label)); });
+    heat.appendChild(head);
+    items.forEach(function (it) {
+      var r = el('div', 'hr'); r.style.gridTemplateColumns = cols;
+      r.appendChild(el('span', 'nm', it.name));
+      (it.hours || []).forEach(function (h) {
+        r.appendChild(el('span', h.future ? 'neutral' : (h.color || 'neutral')));
+      });
+      heat.appendChild(r);
+    });
+    t.appendChild(heat);
+  }
+
+  function tickerWidget(w, t, messages) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    var msgs = (w.items && w.items.length ? w.items : messages) || [];
+    var pinned = msgs.filter(function (m) { return m.pinned; });
+    var box = el('div', 'ticker');
+    var label = el('b', null, 'SUPERVISOR'); label.style.color = '#4f8cff'; label.style.marginRight = '24px';
+    box.appendChild(label);
+    if (pinned.length) {
+      box.appendChild(el('span', null, pinned[0].text));
+    } else {
+      var run = el('span', 'run', msgs.map(function (m) { return m.text; }).join('   ·   ') || '—');
+      box.appendChild(run);
+    }
+    t.appendChild(box);
+  }
+
+  function renderWidget(w, line, ctx, box) {
+    if (ctx.rows && w.type !== 'LineStatus') { w = Object.assign({}, w, { label: '' }); }
+    var t = tile(w);
+    switch (w.type) {
+      case 'LineStatus': bandWidget(w, t, line, box); break;
+      case 'HourByHour': hoursWidget(w, t, w.series || line.hours); break;
+      case 'TimeVsOutput': twoBarsWidget(w, t); break;
+      case 'UpNext': listWidget(w, t, w.items, 'next'); break;
+      case 'TopStopReasons': listWidget(w, t, w.items, 'stops'); break;
+      case 'LinesNeedingHelp': listWidget(w, t, w.items, 'lines'); break;
+      case 'ShiftVsShift': shiftsWidget(w, t); break;
+      case 'LineGrid': lineGridWidget(w, t, box); break;
+      case 'HourHeatmap': heatWidget(w, t); break;
+      case 'MessageTicker': tickerWidget(w, t, ctx.messages); break;
+      case 'ClockShift':
+        w = Object.assign({}, w, { main: clock(new Date()) });
+        numberWidget(w, t, box); t.querySelector('.main').classList.add('live-clock'); break;
+      case 'StopTimer':
+        numberWidget(w, t, box);
+        if (w.countUpFrom) { t.querySelector('.main').dataset.since = w.countUpFrom; }
+        break;
+      default: numberWidget(w, t, box);
+    }
+    return t;
+  }
+
+  // ---------- layouts ----------
+  function gridFor(layout, widgets, line, ctx, width, height) {
+    var g = el('div', 'grid');
+    var cols = layout.columns || 12, rows = layout.rows || 6, gap = 16, padding = 18;
+    g.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+    g.style.gridTemplateRows = 'repeat(' + rows + ', minmax(0, 1fr))';
+    g.style.height = height + 'px';
+    var cw = (width - padding * 2 - gap * (cols - 1)) / cols;
+    var ch = (height - padding * 2 - gap * (rows - 1)) / rows;
+    (widgets || []).forEach(function (w) {
+      var box = { w: cw * w.colSpan + gap * (w.colSpan - 1), h: ch * w.rowSpan + gap * (w.rowSpan - 1) };
+      g.appendChild(renderWidget(w, line, ctx, box));
+    });
+    return g;
+  }
+
+  function header(title, line) {
+    var h = el('div', 'hdr');
+    h.appendChild(el('div', 'n title', title));
+    if (line && line.shift && line.shift.code) {
+      h.appendChild(el('div', 'shift', 'Shift ' + line.shift.code + ' · ' + hhmm(line.shift.start) + '–' + hhmm(line.shift.end)));
+      var bar = el('div', 'bar'); var f = el('div'); f.style.width = Math.min(100, line.shift.elapsedPct || 0) + '%';
+      bar.appendChild(f); h.appendChild(bar);
+      h.appendChild(el('div', 'shift', Math.round(line.shift.elapsedPct || 0) + '% of shift'));
+    } else {
+      h.appendChild(el('div', 'bar'));
+    }
+    h.appendChild(el('div', 'n clock live-clock', clock(new Date())));
+    return h;
+  }
+
+  function renderPayload(p) {
+    var root = el('div');
+    var type = (p.layout && p.layout.type) || 'single';
+    var ctx = { messages: p.messages || [] };
+    var lines = p.lines || [];
+    if (type === 'single') {
+      var line = lines[0] || p.aggregate || {};
+      root.appendChild(gridFor(p.layout, line.widgets, line, ctx, 1920, 1080));
+      if (p.screen && p.screen.takeovers) { takeovers(root, line, p); }
+    } else if (type === 'rows') {
+      root.appendChild(header(p.screen ? p.screen.name : '', lines[0]));
+      var first = (lines[0] && lines[0].widgets) || [];
+      var cols = p.layout.columns || 12;
+      var hd = el('div', 'rowsHead');
+      hd.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+      first.forEach(function (w) {
+        var c = el('div', null, w.type === 'LineStatus' ? 'Line · order' : w.label);
+        c.style.gridColumn = w.col + ' / span ' + w.colSpan; c.style.textAlign = w.type === 'LineStatus' ? 'left' : 'center';
+        hd.appendChild(c);
+      });
+      root.appendChild(hd);
+      var body = el('div', 'rowsBody');
+      var availH = 1080 - 96 - 56 - 30;
+      body.style.height = (availH + 30) + 'px';
+      var rowH = (availH - 12 * Math.max(0, lines.length - 1)) / Math.max(1, lines.length);
+      lines.forEach(function (ln) {
+        var g = gridFor(p.layout, ln.widgets, ln, Object.assign({ rows: true }, ctx), 1920 + 36, rowH + 36);
+        g.style.height = rowH + 'px'; g.style.flex = '0 0 ' + rowH + 'px';
+        body.appendChild(g);
+      });
+      root.appendChild(body);
+    } else {
+      var agg = p.aggregate || {};
+      root.appendChild(header(p.screen ? p.screen.name : 'PLANT', agg));
+      root.appendChild(gridFor(p.layout, agg.widgets, agg, ctx, 1920, 1080 - 96));
+    }
+    return root;
+  }
+
+  // Line stopped for 2 minutes or more: the whole screen turns red. Plan reached: 60 s celebration.
+  function takeovers(root, line, p) {
+    var now = Date.now();
+    if (line.state === 'stopped' && line.stateSince && now - Date.parse(line.stateSince) >= 120000) {
+      var f = el('div', 'full red');
+      f.appendChild(el('div', 'n', '■ ' + line.name + ' STOPPED')).style.fontSize = '130px';
+      var m = el('div', 'n', ''); m.style.fontSize = '240px'; m.dataset.since = line.stateSince; f.appendChild(m);
+      if (line.stopCode) { f.appendChild(el('div', null, line.stopCode)).style.fontSize = '44px'; }
+      root.appendChild(f);
+      return;
+    }
+    var key = (p.screen && p.screen.code) + '|' + line.workCenter + '|' + (line.shift && line.shift.start);
+    var planPct = line.kpi ? line.kpi.planPct : 0;
+    if (planPct >= 100 && !app.planReached[key]) {
+      app.planReached[key] = true;
+      app.celebrateUntil = now + 60000;
+      app.celebrateText = Math.round(line.kpi.output || 0).toLocaleString() + ' made · ' + line.name;
+    }
+    if (now < app.celebrateUntil) {
+      var c = el('div', 'full green');
+      c.appendChild(el('div', 'confetti'));
+      c.appendChild(el('div', 'n', '★ 100% OF PLAN')).style.fontSize = '190px';
+      c.appendChild(el('div', null, app.celebrateText)).style.fontSize = '54px';
+      root.appendChild(c);
+    }
+  }
+
+  // ---------- device states ----------
+  function pairingScreen(s) {
+    var p = el('div', 'pairing');
+    var top = el('div', 'top');
+    top.appendChild(el('div', null, 'ClosePoints Production Screens'));
+    top.appendChild(el('div', null, 'Waiting to be paired')).style.color = '#f2b705';
+    p.appendChild(top);
+    var mid = el('div', 'mid');
+    mid.appendChild(el('div', 'muted', 'Access code')).style.fontSize = '40px';
+    var code = (s.accessCode || '').replace(/^(.{3})(.+)$/, '$1·$2');
+    mid.appendChild(el('div', 'n code', code));
+    var left = Math.max(0, Math.round((s.codeExpiresAt - s.now)));
+    mid.appendChild(el('div', 'muted', 'Expires in ' + Math.floor(left / 60) + ':' + pad(left % 60) +
+      ' — a new code appears automatically')).style.fontSize = '32px';
+    var steps = el('div', 'steps');
+    ['In Business Central, open Production Screens and choose Pair with Screen',
+      'Enter the code above',
+      'The layout appears here within a minute'].forEach(function (t, i) {
+      var d = el('div'); d.appendChild(el('b', null, i + 1)); d.appendChild(document.createTextNode(t)); steps.appendChild(d);
+    });
+    mid.appendChild(steps);
+    p.appendChild(mid);
+    p.appendChild(footer(s));
+    return p;
+  }
+
+  function footer(s) {
+    var f = el('div', 'foot');
+    f.appendChild(el('span', null, 'Device ' + (s.deviceId || '—')));
+    f.appendChild(el('span', null, (s.hostname || '') + ' ' + (s.ip || '')));
+    f.appendChild(el('span', null, 'App ' + (s.version || '')));
+    var hub = el('span'); var dot = el('span', 'dot'); dot.style.background = s.hubReachable ? 'var(--green)' : 'var(--red)';
+    hub.appendChild(dot); hub.appendChild(document.createTextNode(s.hubReachable ? 'Hub reachable' : 'Hub not reachable'));
+    f.appendChild(hub);
+    return f;
+  }
+
+  function messageScreen(title, sub, s) {
+    var p = el('div', 'pairing');
+    var mid = el('div', 'mid');
+    mid.appendChild(el('div', 'n', title)).style.fontSize = '120px';
+    mid.appendChild(el('div', 'muted', sub)).style.fontSize = '38px';
+    p.appendChild(mid);
+    if (s) { p.appendChild(footer(s)); }
+    return p;
+  }
+
+  // ---------- main loop ----------
+  function draw() {
+    var s = app.state || {};
+    var view;
+    var payload = null;
+    if (app.demo || s.mode === 'demo' || s.mode === 'noHub') {
+      payload = window.ClosePointsDemo.payload(new Date(), app.demoStart, isNaN(pinnedDemo) ? -1 : pinnedDemo);
+    } else if (s.mode === 'pairing') {
+      view = pairingScreen(s);
+    } else if (s.payload) {
+      payload = s.payload;
+    } else if (s.mode === 'paired') {
+      view = messageScreen('Paired', 'Waiting for the first data from Business Central…', s);
+    } else {
+      view = messageScreen('Starting…', 'Connecting to the ClosePoints hub', s);
+    }
+
+    stage.innerHTML = '';
+    if (payload) {
+      if (payload.screen && payload.screen.screenOn === false) {
+        stage.style.background = '#000';
+        return;
+      }
+      stage.style.background = '';
+      stage.appendChild(renderPayload(payload));
+      var age = (Date.now() - Date.parse(payload.generatedAt)) / 1000;
+      if (!(app.demo || s.mode === 'demo' || s.mode === 'noHub') && age > (payload.staleAfterSeconds || 180)) {
+        var st = el('div', 'stale');
+        st.appendChild(el('div', 'box', '⚠ DATA ' + Math.round(age / 60) + ' MIN OLD'));
+        stage.appendChild(st);
+      }
+      if (app.demo || s.mode === 'demo' || s.mode === 'noHub') {
+        stage.appendChild(el('div', 'badge', s.mode === 'noHub' ? 'DEMO · hub not reachable yet · ' + (s.ip || '') : 'DEMO'));
+      }
+    } else if (view) {
+      stage.appendChild(view);
+    }
+    if (s.identifyUntil && s.identifyUntil > s.now) {
+      var id = el('div', 'identify');
+      id.appendChild(el('div', 'box', (payload && payload.screen ? payload.screen.name : (s.deviceId || 'This screen'))));
+      stage.appendChild(id);
+    }
+    tickClocks();
+  }
+
+  // Clocks and stop timers update every second without a full redraw.
+  function tickClocks() {
+    var now = new Date();
+    stage.querySelectorAll('.live-clock').forEach(function (n) { n.textContent = clock(now); });
+    stage.querySelectorAll('[data-since]').forEach(function (n) {
+      var sec = Math.max(0, Math.floor((now - Date.parse(n.dataset.since)) / 1000));
+      n.textContent = (sec >= 3600 ? Math.floor(sec / 3600) + ':' + pad(Math.floor(sec / 60) % 60) : Math.floor(sec / 60)) + ':' + pad(sec % 60);
+    });
+  }
+
+  function poll() {
+    fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      if (app.bootVersion === null) { app.bootVersion = s.version; app.reloadToken = s.reloadToken; }
+      if (s.version !== app.bootVersion || s.reloadToken !== app.reloadToken) { location.reload(); return; }
+      app.demo = false;
+      app.state = s;
+    }).catch(function () {
+      app.demo = true; // opened without the agent, e.g. on a laptop: show the demo
+    }).then(draw);
+  }
+
+  poll();
+  setInterval(poll, 5000);
+  setInterval(tickClocks, 1000);
+})();

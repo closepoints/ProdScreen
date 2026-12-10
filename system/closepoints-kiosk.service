@@ -1,0 +1,30 @@
+[Unit]
+Description=ClosePoints Production Screens - kiosk (cage + Chromium on tty1)
+After=systemd-user-sessions.service plymouth-quit-wait.service closepoints-agent.service
+Wants=closepoints-agent.service dbus.socket systemd-logind.service
+After=dbus.socket systemd-logind.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=simple
+User=@KIOSK_USER@
+PAMName=cage
+WorkingDirectory=~
+Environment=XDG_SESSION_TYPE=wayland
+ExecStart=/usr/bin/cage -d -s -- @INSTALL_DIR@/kiosk/start-browser.sh @BROWSER_BIN@
+Restart=always
+RestartSec=5
+UtmpIdentifier=tty1
+UtmpMode=user
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target
