@@ -348,10 +348,13 @@
     return root;
   }
 
-  // Line stopped for 2 minutes or more: the whole screen turns red. Plan reached: 60 s celebration.
+  // Line stopped for screen.takeoverStopMinutes (default 2; 0 = off): the whole screen turns red.
+  // Plan reached: 60 s celebration, unless screen.celebratePlan is false. Both are set in Business Central.
   function takeovers(root, line, p) {
     var now = Date.now();
-    if (line.state === 'stopped' && line.stateSince && now - Date.parse(line.stateSince) >= 120000) {
+    var stopMin = (p.screen && typeof p.screen.takeoverStopMinutes === 'number') ? p.screen.takeoverStopMinutes : 2;
+    var celebrate = !(p.screen && p.screen.celebratePlan === false);
+    if (stopMin > 0 && line.state === 'stopped' && line.stateSince && now - Date.parse(line.stateSince) >= stopMin * 60000) {
       var f = el('div', 'full red');
       f.appendChild(el('div', 'n', '■ ' + line.name + ' STOPPED')).style.fontSize = '130px';
       var m = el('div', 'n', ''); m.style.fontSize = '240px'; m.dataset.since = line.stateSince; f.appendChild(m);
@@ -361,7 +364,7 @@
     }
     var key = (p.screen && p.screen.code) + '|' + line.workCenter + '|' + (line.shift && line.shift.start);
     var planPct = line.kpi ? line.kpi.planPct : 0;
-    if (planPct >= 100 && !app.planReached[key]) {
+    if (celebrate && planPct >= 100 && !app.planReached[key]) {
       app.planReached[key] = true;
       app.celebrateUntil = now + 60000;
       app.celebrateText = Math.round(line.kpi.output || 0).toLocaleString() + ' made · ' + line.name;
