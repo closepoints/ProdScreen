@@ -13,6 +13,9 @@ User=@KIOSK_USER@
 PAMName=cage
 WorkingDirectory=~
 Environment=XDG_SESSION_TYPE=wayland
+# The kiosk only gets the screen when tty1 is the console being shown. After the desktop is
+# switched off the Pi can be left on another console (tty7), and cage then gives up after 10 s.
+ExecStartPre=-+/usr/bin/chvt 1
 ExecStart=/usr/bin/cage -d -s -- @INSTALL_DIR@/kiosk/start-browser.sh @BROWSER_BIN@
 Restart=always
 RestartSec=5

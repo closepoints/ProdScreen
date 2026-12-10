@@ -108,6 +108,8 @@ systemctl daemon-reload
 systemctl enable closepoints-agent.service closepoints-kiosk.service closepoints-update.timer >/dev/null
 systemctl restart closepoints-agent.service
 systemctl restart closepoints-update.timer
+# Show the first console now (the desktop may have left the Pi on tty7)
+command -v chvt >/dev/null 2>&1 && chvt 1 || true
 systemctl restart closepoints-kiosk.service
 
 say "Done"
