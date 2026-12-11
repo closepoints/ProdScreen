@@ -147,7 +147,14 @@ class Agent:
     def register(self):
         """Gets a device id and token from the hub, and a fresh access code to show."""
         body = {**hardware_info(), "version": self.version, "deviceId": self.device.get("deviceId")}
-        status, answer = self.hub("POST", "/devices/register", body)
+        # Send the current token too, so a hub can require it before it re-registers a known device
+        status, answer = self.hub("POST", "/devices/register", body, token=self.device.get("deviceToken"))
+        if status in (401, 403) and self.device.get("deviceId"):
+            # The hub no longer accepts this device: start over as a new device with a new code
+            log.info("hub refused re-registration (%s): registering as a new device", status)
+            self.device = {}
+            body["deviceId"] = None
+            status, answer = self.hub("POST", "/devices/register", body)
         if status != 200 or not answer:
             raise RuntimeError("register answered %s" % status)
         self.device = {"deviceId": answer["deviceId"], "deviceToken": answer["deviceToken"]}
