@@ -480,6 +480,9 @@
     });
   }
 
+  // Asks the local agent every second. The screen is drawn again at once when new data arrived
+  // (or the mode changed), and every 5 seconds anyway for what depends on the time.
+  var lastDraw = { key: null, at: 0 };
   function poll() {
     fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
       if (app.bootVersion === null) { app.bootVersion = s.version; app.reloadToken = s.reloadToken; }
@@ -488,10 +491,19 @@
       app.state = s;
     }).catch(function () {
       app.demo = true; // opened without the agent, e.g. on a laptop: show the demo
-    }).then(draw);
+    }).then(function () {
+      var s = app.state || {};
+      var key = [app.demo, s.mode, s.payloadReceivedAt, s.accessCode, s.identifyUntil].join('|');
+      var now = Date.now();
+      if (key !== lastDraw.key || now - lastDraw.at >= 5000) {
+        lastDraw.key = key;
+        lastDraw.at = now;
+        draw();
+      }
+    });
   }
 
   poll();
-  setInterval(poll, 5000);
+  setInterval(poll, 1000);
   setInterval(tickClocks, 1000);
 })();

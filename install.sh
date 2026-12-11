@@ -78,7 +78,7 @@ if [ ! -f "$CONFIG_DIR/config.json" ]; then
 {
   "hubBaseUrl": "${CPS_HUB_URL:-https://closepoints.com/api/screens/v1}",
   "demoMode": $([ "${CPS_DEMO:-0}" = "1" ] && echo true || echo false),
-  "pollSeconds": 20,
+  "payloadPollSeconds": 3,
   "commandPollSeconds": 10,
   "cec": true
 }

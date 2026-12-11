@@ -4,7 +4,7 @@ The shop-floor side of ClosePoints Production Screens. A Raspberry Pi boots stra
 full-screen Chromium kiosk that shows live production figures calculated in Business Central.
 
 ```
-Business Central ──(every minute: PUT payload)──▶ hub (closepoints.com) ◀──(poll)── Pi agent ──▶ kiosk browser
+Business Central ──(on every change + refresh: PUT payload)──▶ hub (closepoints.com) ◀──(poll every 3 s)── Pi agent ──▶ kiosk browser
 ```
 
 * **agent/** – Python (standard library only). Registers the device with the hub, shows a pairing
@@ -46,7 +46,7 @@ pulls, restarts the agent, and the screen reloads itself when it sees the new ve
 | Call | Answer |
 |---|---|
 | `POST /devices/register` `{model, serial, hostname, version, deviceId?}` | `200 {deviceId, deviceToken, accessCode?, expiresAt?}` — access code while unpaired |
-| `GET /devices/{id}/payload` (Bearer deviceToken) | `200` payload · `204` nothing yet · `401/404` unknown → register again |
+| `GET /devices/{id}/payload` (Bearer deviceToken, `If-None-Match` with the last ETag) | `200` payload (with an `ETag` header) · `304` unchanged · `204` nothing yet · `401/404` unknown → register again |
 | `GET /devices/{id}/commands` (Bearer) | `200 [{id, command}]` — identify, reload, restart, unpair, screen-on, screen-off |
 | `POST /devices/{id}/commands/{cmdId}/ack` (Bearer) | `204` |
 

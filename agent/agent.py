@@ -40,7 +40,10 @@ LISTEN = ("127.0.0.1", int(os.environ.get("CPS_PORT", "8787")))
 DEFAULT_CONFIG = {
     "hubBaseUrl": "https://closepoints.com/api/screens/v1",
     "demoMode": False,
-    "pollSeconds": 20,
+    # Seconds between payload requests. Business Central sends a change the moment it happens,
+    # so a short interval brings it to the screen within a few seconds. The request carries the
+    # ETag of the last payload; a hub that supports it answers 304 Not Modified, without data.
+    "payloadPollSeconds": 3,
     "commandPollSeconds": 10,
     "cec": True,
 }
@@ -127,7 +130,8 @@ class Agent:
             self.state.update(values)
 
     # ---- hub calls ----------------------------------------------------------
-    def hub(self, method, path, body=None, token=None, timeout=15):
+    def hub(self, method, path, body=None, token=None, timeout=15, headers=None, answer_headers=None):
+        """Calls the hub. Returns (status, json). Fills answer_headers (a dict), when given, with the reply's headers."""
         url = self.config["hubBaseUrl"].rstrip("/") + path
         data = json.dumps(body).encode("utf-8") if body is not None else None
         request = urllib.request.Request(url, data=data, method=method)
@@ -137,9 +141,13 @@ class Agent:
             request.add_header("Content-Type", "application/json")
         if token:
             request.add_header("Authorization", "Bearer " + token)
+        for name, value in (headers or {}).items():
+            request.add_header(name, value)
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read()
+                if answer_headers is not None:
+                    answer_headers.update({k.lower(): v for k, v in response.headers.items()})
                 return response.status, (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as error:
             return error.code, None
@@ -182,7 +190,9 @@ class Agent:
 
     # ---- loops --------------------------------------------------------------
     def payload_loop(self):
+        etag = None
         while True:
+            pause = max(1, int(self.config.get("payloadPollSeconds", 3)))
             if self.config.get("demoMode"):
                 self.update(mode="demo")
                 time.sleep(30)
@@ -193,18 +203,27 @@ class Agent:
                 snap = self.snapshot()
                 if snap["mode"] == "pairing" and snap["codeExpiresAt"] and time.time() > snap["codeExpiresAt"]:
                     self.register()  # code expired: show a new one
+                answer_headers = {}
                 status, payload = self.hub("GET", "/devices/%s/payload" % self.device["deviceId"],
-                                           token=self.device["deviceToken"])
+                                           token=self.device["deviceToken"],
+                                           headers={"If-None-Match": etag} if etag else None,
+                                           answer_headers=answer_headers)
                 if status == 200 and payload:
-                    received = time.time()
-                    write_json(PAYLOAD_FILE, {"payload": payload, "receivedAt": received})
-                    self.update(payload=payload, payloadReceivedAt=received, mode="paired",
-                                accessCode="", hubReachable=True, lastError="")
+                    etag = answer_headers.get("etag")
+                    if payload != snap.get("payload") or snap["mode"] != "paired":
+                        # Written only when it changed, to spare the SD card
+                        received = time.time()
+                        write_json(PAYLOAD_FILE, {"payload": payload, "receivedAt": received})
+                        self.update(payload=payload, payloadReceivedAt=received)
+                    self.update(mode="paired", accessCode="", hubReachable=True, lastError="")
                     self.apply_screen_power(payload)
+                elif status == 304:
+                    self.update(hubReachable=True, lastError="")
                 elif status == 204:
                     # Registered but not paired yet, or paired and no data published yet
                     self.update(hubReachable=True, lastError="")
                 elif status in (401, 403, 404):
+                    etag = None
                     log.info("hub does not know this device any more (%s): registering again", status)
                     self.forget_device()
                     self.register()
@@ -216,7 +235,8 @@ class Agent:
                     # No hub yet: keep the screen useful by showing the demo until it answers
                     self.update(mode="noHub")
                 log.warning("hub: %s", error)
-            time.sleep(max(5, int(self.config.get("pollSeconds", 20))))
+                pause = max(pause, 15)  # don't hammer a hub that is down
+            time.sleep(pause)
 
     def command_loop(self):
         while True:
