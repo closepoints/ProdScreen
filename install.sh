@@ -92,6 +92,9 @@ SUDO
 chmod 440 /etc/sudoers.d/closepoints-screen
 visudo -cf /etc/sudoers.d/closepoints-screen >/dev/null
 
+say "Hiding the mouse pointer"
+python3 "$INSTALL_DIR/kiosk/make-blank-cursor.py" /usr/share/icons
+
 say "Installing services"
 install -m 644 "$INSTALL_DIR/system/pam-cage" /etc/pam.d/cage
 for unit in closepoints-agent.service closepoints-kiosk.service closepoints-update.service closepoints-update.timer; do

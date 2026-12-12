@@ -13,6 +13,11 @@ User=@KIOSK_USER@
 PAMName=cage
 WorkingDirectory=~
 Environment=XDG_SESSION_TYPE=wayland
+# No mouse pointer on the screen: cage draws it from this cursor theme, whose cursors are transparent
+# (written by kiosk/make-blank-cursor.py). The page also hides it with CSS.
+Environment=XCURSOR_THEME=closepoints-blank
+Environment=XCURSOR_SIZE=24
+Environment=XCURSOR_PATH=/usr/share/icons
 # The kiosk only gets the screen when tty1 is the console being shown. After the desktop is
 # switched off the Pi can be left on another console (tty7), and cage then gives up after 10 s.
 ExecStartPre=-+/usr/bin/chvt 1

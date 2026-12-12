@@ -14,6 +14,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+/* No pointer anywhere on the screen, whatever an element asks for */
+*, *::before, *::after { cursor: none !important; }
 body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
 
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--bg); transform-origin: 0 0; overflow: hidden; }
