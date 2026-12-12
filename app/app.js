@@ -133,6 +133,98 @@
     h.appendChild(bars); h.appendChild(axis); t.appendChild(h);
   }
 
+  // Hourly and cumulative output against plan in one chart: per hour a plan bar (outline) and an
+  // actual bar (coloured by the pace rule), on the left axis; the running totals of plan (dashed)
+  // and actual (solid, up to now) as lines on the right axis.
+  function comboWidget(w, t, box) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.classList.add('combo');
+    var series = w.series || [];
+    var unit = w.unit === 'h' ? ' h' : '';
+    var head = el('div', 'combo-head');
+    head.appendChild(el('div', 'lbl muted', w.label || 'Hourly and cumulative output'));
+    var legend = el('div', 'combo-legend');
+    [['sw-actual', 'Actual'], ['sw-plan', 'Plan'], ['sw-cum', 'Total'], ['sw-cumplan', 'Total plan']].forEach(function (l) {
+      var item = el('span'); item.appendChild(el('i', l[0])); item.appendChild(document.createTextNode(l[1])); legend.appendChild(item);
+    });
+    head.appendChild(legend);
+    t.appendChild(head);
+    if (!series.length) { t.appendChild(el('div', 'muted', 'No shift')); return; }
+
+    var W = Math.max(300, box.w - 40), H = Math.max(160, box.h - 32 - 52);
+    var font = Math.max(18, Math.min(28, H / 9));
+    var padL = font * 2.6, padR = font * 3.2, padT = font * 0.9, padB = font * 1.6;
+    var cw = W - padL - padR, ch = H - padT - padB;
+    var maxHour = 1, maxTotal = 1;
+    series.forEach(function (h) {
+      maxHour = Math.max(maxHour, h.planValue || 0, h.actualValue || 0);
+      maxTotal = Math.max(maxTotal, h.planTotal || 0, h.actualTotal || 0);
+    });
+    // Round axis tops (10, 20, 25, 50 ... x 10^n), so the scale reads 0 / 35 / 70, not 31.5
+    var nice = function (v) {
+      var p = Math.pow(10, Math.floor(Math.log(v) / Math.LN10)), n = v / p;
+      return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+    };
+    maxHour = nice(maxHour * 1.05); maxTotal = nice(maxTotal * 1.02);
+    var slot = cw / series.length, barW = Math.max(4, slot * 0.32);
+    var yH = function (v) { return padT + ch - (v / maxHour) * ch; };
+    var yT = function (v) { return padT + ch - (v / maxTotal) * ch; };
+    var cx = function (i) { return padL + slot * i + slot / 2; };
+    var fmt = function (v) {
+      var r = unit ? Math.round(v * 10) / 10 : Math.round(v);
+      return r.toLocaleString('en-US') + unit;
+    };
+    var colors = { green: 'var(--green)', amber: 'var(--amber)', red: 'var(--red)', neutral: 'var(--line)' };
+    var svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-size="' + font + '">';
+
+    // grid and axes
+    [0, 0.5, 1].forEach(function (f) {
+      var y = padT + ch - f * ch;
+      svg += '<line x1="' + padL + '" x2="' + (padL + cw) + '" y1="' + y + '" y2="' + y + '" class="cg"/>';
+      svg += '<text x="' + (padL - 8) + '" y="' + (y + font * 0.35) + '" text-anchor="end" class="ca">' + fmt(maxHour * f) + '</text>';
+      svg += '<text x="' + (padL + cw + 8) + '" y="' + (y + font * 0.35) + '" class="ca">' + fmt(maxTotal * f) + '</text>';
+    });
+
+    // bars: plan outline, actual filled
+    series.forEach(function (h, i) {
+      var x = cx(i);
+      if (h.current) {
+        svg += '<rect x="' + (x - slot / 2) + '" y="' + padT + '" width="' + slot + '" height="' + ch + '" class="cnow"/>';
+      }
+      if (h.planValue > 0) {
+        var py = yH(h.planValue);
+        svg += '<rect x="' + (x - barW - 2) + '" y="' + py + '" width="' + barW + '" height="' + (padT + ch - py) + '" rx="4" class="cplan"/>';
+      }
+      if (!h.future && h.actualValue > 0) {
+        var ay = yH(h.actualValue);
+        svg += '<rect x="' + (x + 2) + '" y="' + ay + '" width="' + barW + '" height="' + (padT + ch - ay) + '" rx="4" fill="' + (colors[h.color] || colors.neutral) + '"/>';
+      }
+      svg += '<text x="' + x + '" y="' + (H - font * 0.35) + '" text-anchor="middle" class="ca' + (h.current ? ' cnowt' : '') + '">' + (h.label || '') + '</text>';
+    });
+
+    // running totals: plan for the whole shift, actual up to now
+    var line = function (key, cls, upTo) {
+      var pts = [];
+      series.forEach(function (h, i) { if (h[key] !== undefined && (upTo === undefined || i <= upTo)) { pts.push(cx(i) + ',' + yT(h[key])); } });
+      return pts.length ? '<polyline points="' + pts.join(' ') + '" class="' + cls + '"/>' : '';
+    };
+    svg += line('planTotal', 'cline cline-plan');
+    var lastActual = -1;
+    series.forEach(function (h, i) { if (h.actualTotal !== undefined) { lastActual = i; } });
+    svg += line('actualTotal', 'cline cline-actual', lastActual);
+    if (lastActual >= 0) {
+      var la = series[lastActual], lx = cx(lastActual), ly = yT(la.actualTotal);
+      svg += '<circle cx="' + lx + '" cy="' + ly + '" r="' + (font * 0.3) + '" class="cdot"/>';
+      var planNow = la.planTotal || 0;
+      svg += '<text x="' + lx + '" y="' + Math.max(font, ly - font * 0.6) + '" text-anchor="middle" class="cval">' + fmt(la.actualTotal) +
+        (planNow ? ' / ' + fmt(planNow) : '') + '</text>';
+    }
+    svg += '</svg>';
+    var chart = el('div', 'combo-chart');
+    chart.innerHTML = svg;
+    t.appendChild(chart);
+  }
+
   function twoBarsWidget(w, t) {
     t.appendChild(el('div', 'lbl', w.label || 'Time vs output'));
     var g = el('div', 'twobars');
@@ -265,6 +357,7 @@
       case 'ShiftVsShift': shiftsWidget(w, t); break;
       case 'LineGrid': lineGridWidget(w, t, box); break;
       case 'HourHeatmap': heatWidget(w, t); break;
+      case 'HourlyCumulative': comboWidget(w, t, box); break;
       case 'MessageTicker': tickerWidget(w, t, ctx.messages); break;
       case 'ClockShift':
         w = Object.assign({}, w, { main: clock(new Date()) });

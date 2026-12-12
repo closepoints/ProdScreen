@@ -137,3 +137,26 @@ body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--text); -web
 .badge { position: absolute; right: 18px; bottom: 14px; font-size: 22px; color: var(--muted); background: rgba(0,0,0,0.5); padding: 6px 14px; border-radius: 8px; }
 .confetti { position: absolute; inset: 0; background: radial-gradient(circle, #f5c542 0 6px, transparent 7px) 0 0 / 120px 90px, radial-gradient(circle, #fff 0 5px, transparent 6px) 60px 45px / 120px 90px; opacity: 0.35; animation: fall 3s linear infinite; }
 @keyframes fall { from { background-position: 0 -90px, 60px -45px; } to { background-position: 0 90px, 60px 135px; } }
+
+/* Hourly and cumulative output chart */
+.tile.combo { justify-content: flex-start; gap: 8px; }
+.combo-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.combo-legend { display: flex; gap: 22px; font-size: 22px; color: var(--muted); white-space: nowrap; }
+.combo-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.combo-legend i { display: inline-block; width: 26px; height: 14px; border-radius: 3px; }
+.combo-legend .sw-actual { background: var(--green); }
+.combo-legend .sw-plan { border: 3px solid var(--muted); }
+.combo-legend .sw-cum { height: 0; border-top: 5px solid #fff; border-radius: 0; }
+.combo-legend .sw-cumplan { height: 0; border-top: 4px dashed var(--muted); border-radius: 0; }
+.combo-chart { flex: 1; min-height: 0; }
+.combo-chart svg { display: block; font-family: var(--num); }
+.combo-chart .cg { stroke: var(--line); stroke-width: 2; }
+.combo-chart .ca { fill: var(--muted); }
+.combo-chart .cnowt { fill: var(--text); font-weight: 700; }
+.combo-chart .cnow { fill: rgba(255, 255, 255, 0.06); }
+.combo-chart .cplan { fill: none; stroke: var(--muted); stroke-width: 3; }
+.combo-chart .cline { fill: none; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.combo-chart .cline-actual { stroke: #fff; }
+.combo-chart .cline-plan { stroke: var(--muted); stroke-dasharray: 12 10; stroke-width: 4; }
+.combo-chart .cdot { fill: #fff; }
+.combo-chart .cval { fill: var(--text); font-weight: 700; stroke: var(--panel); stroke-width: 8px; paint-order: stroke; }
