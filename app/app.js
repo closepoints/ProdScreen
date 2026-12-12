@@ -425,6 +425,24 @@
     return p;
   }
 
+  // ---------- layouts in turn ----------
+  // A screen with several layouts (Business Central: Layout Code 2 and 3) shows them in turn, each for
+  // secondsPerPage, so no picture stays long enough to burn into the display. The page follows the
+  // clock, so screens next to each other change at the same moment.
+  function pageIndex(p) {
+    var pages = (p && p.pages) || [];
+    if (pages.length < 2) { return 0; }
+    var seconds = Math.max(5, p.secondsPerPage || 30);
+    return Math.floor(Date.now() / 1000 / seconds) % pages.length;
+  }
+
+  function currentPage(p) {
+    var pages = (p && p.pages) || [];
+    if (pages.length < 2) { return p; }
+    var page = pages[pageIndex(p)];
+    return Object.assign({}, p, { layout: page.layout, lines: page.lines, aggregate: page.aggregate });
+  }
+
   // ---------- main loop ----------
   function draw() {
     var s = app.state || {};
@@ -449,7 +467,7 @@
         return;
       }
       stage.style.background = '';
-      stage.appendChild(renderPayload(payload));
+      stage.appendChild(renderPayload(currentPage(payload)));
       var age = (Date.now() - Date.parse(payload.generatedAt)) / 1000;
       if (!(app.demo || s.mode === 'demo' || s.mode === 'noHub') && age > (payload.staleAfterSeconds || 180)) {
         var st = el('div', 'stale');
@@ -493,7 +511,7 @@
       app.demo = true; // opened without the agent, e.g. on a laptop: show the demo
     }).then(function () {
       var s = app.state || {};
-      var key = [app.demo, s.mode, s.payloadReceivedAt, s.accessCode, s.identifyUntil].join('|');
+      var key = [app.demo, s.mode, s.payloadReceivedAt, s.accessCode, s.identifyUntil, pageIndex(s.payload)].join('|');
       var now = Date.now();
       if (key !== lastDraw.key || now - lastDraw.at >= 5000) {
         lastDraw.key = key;

@@ -46,7 +46,7 @@ pulls, restarts the agent, and the screen reloads itself when it sees the new ve
 | Call | Answer |
 |---|---|
 | `POST /devices/register` `{model, serial, hostname, version, deviceId?}` | `200 {deviceId, deviceToken, accessCode?, expiresAt?}` — access code while unpaired |
-| `GET /devices/{id}/payload` (Bearer deviceToken, `If-None-Match` with the last ETag) | `200` payload (with an `ETag` header) · `304` unchanged · `204` nothing yet · `401/404` unknown → register again |
+| `GET /devices/{id}/payload` (Bearer deviceToken, `If-None-Match` with the last ETag; with `pages` the screen shows each page for `secondsPerPage` in turn) | `200` payload (with an `ETag` header) · `304` unchanged · `204` nothing yet · `401/404` unknown → register again |
 | `GET /devices/{id}/commands` (Bearer) | `200 [{id, command}]` — identify, reload, restart, unpair, screen-on, screen-off |
 | `POST /devices/{id}/commands/{cmdId}/ack` (Bearer) | `204` |
 
