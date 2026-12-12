@@ -22,6 +22,9 @@ Environment=XCURSOR_PATH=/usr/share/icons
 # switched off the Pi can be left on another console (tty7), and cage then gives up after 10 s.
 ExecStartPre=-+/usr/bin/chvt 1
 ExecStart=/usr/bin/cage -d -s -- @INSTALL_DIR@/kiosk/start-browser.sh @BROWSER_BIN@
+# Once the browser shows the page, move the pointer into the bottom-right corner, so the browser
+# gets it and hides it (as root, in the background: it needs /dev/uinput and waits for the browser)
+ExecStartPost=-+/bin/sh -c '(/sbin/modprobe uinput; /usr/bin/python3 @INSTALL_DIR@/kiosk/park-pointer.py 25; sleep 60; /usr/bin/python3 @INSTALL_DIR@/kiosk/park-pointer.py) >/dev/null 2>&1 &'
 Restart=always
 RestartSec=5
 UtmpIdentifier=tty1
