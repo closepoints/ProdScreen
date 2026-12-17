@@ -21,6 +21,8 @@ Business Central ──(on every change + refresh: PUT payload)──▶ hub (cl
   `window.ClosePointsEmbedded` set: nothing is fetched and Business Central hands in the payload through
   `window.ClosePointsScreen.show()`. Change both copies together.
 * **Background** – `screen.background` in the payload: `black` (default) or `white`.
+* **Week table** – widget `WeekTable` (management): per line the last seven days and today with rolling
+  totals, columns and values as Business Central sends them (`columns`, `rows`, `totals`, `unit`).
 * **kiosk/**, **system/** – cage (Wayland kiosk compositor) + Chromium on tty1 as user `kiosk`,
   the agent as system user `cpscreen`, and an update timer.
 

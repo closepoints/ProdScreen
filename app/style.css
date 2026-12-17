@@ -172,3 +172,29 @@ body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--text); -web
 #stage.light .tile.border { background: #fff; }
 #stage.light .band .bstate { background: rgba(0, 0, 0, 0.08); }
 #stage.light .stale { background: rgba(238, 241, 245, 0.75); }
+
+/* Management week table (widget WeekTable) */
+.tile.wk { padding: 8px 10px 6px; justify-content: flex-start; gap: 2px; }
+.wk-wrap { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.wk-side { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 8px; border-radius: 8px; background: var(--panel2); }
+.wk-side span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; letter-spacing: 0.04em; }
+.wk-table { flex: 1; border-collapse: collapse; table-layout: fixed; width: 100%; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.wk-table th, .wk-table td { border: 1px solid var(--line); padding: 0 0.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-table th { font-size: 0.64em; font-weight: 800; letter-spacing: 0; text-transform: uppercase; white-space: normal; line-height: 1.1; padding: 0.2em 0.3em; background: rgba(79, 155, 255, 0.18); text-align: center; }
+.wk-table th.wk-g-remelt { background: rgba(224, 168, 0, 0.28); }
+.wk-table th.wk-day { width: 10.5%; }
+.wk-table td.wk-day { text-align: right; font-weight: 600; }
+.wk-table td.wk-v { text-align: right; font-weight: 600; }
+.wk-table td.wk-p { text-align: right; font-size: 0.82em; color: var(--muted); }
+.wk-table td.wk-g-remelt { color: var(--red); font-weight: 700; }
+.wk-table td.wk-p.wk-g-remelt { color: var(--red); font-weight: 600; }
+.wk-table td.wk-eff { text-align: right; font-weight: 800; }
+.wk-table tr.wk-today td { background: rgba(224, 168, 0, 0.16); font-weight: 800; }
+.wk-table tr.wk-total td { background: var(--panel2); font-weight: 800; border-top: 2px solid var(--muted); }
+.wk-table tr.wk-total td.wk-day { color: var(--green); text-transform: uppercase; font-size: 0.85em; }
+.wk-unit { font-size: 14px; text-align: right; }
+#stage.light .wk-table th { background: #c9f1f6; }
+#stage.light .wk-table th.wk-g-remelt { background: #fff1a8; }
+#stage.light .wk-table tr.wk-today td { background: #fff6c7; }
+#stage.light .wk-table tr.wk-total td { background: #d6f3f6; }
+#stage.light .wk-side { background: #cfe0f3; }

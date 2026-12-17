@@ -338,6 +338,69 @@
     t.appendChild(heat);
   }
 
+  // Management week table: per line the last seven days and today, a row of rolling totals, in weight.
+  // Business Central sends the columns, the values (v), their share in % (p) and the efficiency color (c).
+  function weekNumber(v) {
+    var r = Math.round(v || 0);
+    if (!r) { return '-'; }
+    var s = Math.abs(r).toLocaleString('en-US');
+    return r < 0 ? '(' + s + ')' : s;
+  }
+  function weekPct(p) {
+    var r = Math.round(p || 0);
+    return r < 0 ? '(' + Math.abs(r) + '%)' : r + '%';
+  }
+  function weekTableWidget(w, t, line, box) {
+    t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
+    t.classList.add('wk');
+    var cols = w.columns || [];
+    var rows = (w.rows || []).slice();
+    if (w.totals) { rows.push(Object.assign({ total: true }, w.totals)); }
+    var plain = { standard: true, actual: true, efficiency: true };
+    var bodyRows = rows.length + 1.6; // header takes about 1.6 rows (two-line titles)
+    var fs = Math.max(11, Math.min(26, Math.floor((box.h - 8) / bodyRows / 1.45)));
+
+    var wrap = el('div', 'wk-wrap');
+    var side = el('div', 'wk-side n');
+    side.appendChild(el('span', null, (line && line.name) || w.label || ''));
+    side.style.fontSize = Math.min(48, Math.max(18, box.h / 8)) + 'px';
+    wrap.appendChild(side);
+
+    var table = el('table', 'wk-table');
+    table.style.fontSize = fs + 'px';
+    var head = el('tr');
+    head.appendChild(el('th', 'wk-day', 'Day'));
+    cols.forEach(function (c) {
+      var th = el('th', 'wk-h' + (c.group ? ' wk-g-' + c.group : ''), c.title);
+      if (!plain[c.key]) { th.colSpan = 2; }
+      head.appendChild(th);
+    });
+    var thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
+
+    var tbody = el('tbody');
+    rows.forEach(function (r) {
+      var tr = el('tr', r.total ? 'wk-total' : (r.today ? 'wk-today' : ''));
+      tr.appendChild(el('td', 'wk-day', r.label));
+      (r.cells || []).forEach(function (cell, i) {
+        var c = cols[i] || {};
+        var cls = 'wk-v' + (c.group ? ' wk-g-' + c.group : '') + (c.key === 'netRemelt' ? ' wk-net' : '');
+        if (c.key === 'efficiency') {
+          var td = el('td', cls + ' wk-eff', cell.v ? Math.round(cell.v) + '%' : '-');
+          if (cell.c && cell.c !== 'neutral') { td.style.color = colorVar(cell.c); }
+          tr.appendChild(td);
+        } else {
+          tr.appendChild(el('td', cls, weekNumber(cell.v)));
+          if (!plain[c.key]) { tr.appendChild(el('td', 'wk-p' + (c.group ? ' wk-g-' + c.group : ''), cell.v ? weekPct(cell.p) : '')); }
+        }
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    t.appendChild(wrap);
+    if (w.unit) { t.appendChild(el('div', 'wk-unit muted', 'All quantities in ' + w.unit)); }
+  }
+
   function tickerWidget(w, t, messages) {
     t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
     var msgs = (w.items && w.items.length ? w.items : messages) || [];
@@ -368,6 +431,7 @@
       case 'LineGrid': lineGridWidget(w, t, box); break;
       case 'HourHeatmap': heatWidget(w, t); break;
       case 'HourlyCumulative': comboWidget(w, t, box); break;
+      case 'WeekTable': weekTableWidget(w, t, line, box); break;
       case 'MessageTicker': tickerWidget(w, t, ctx.messages); break;
       case 'ClockShift':
         w = Object.assign({}, w, { main: clock(new Date()) });
@@ -425,16 +489,20 @@
       root.appendChild(header(p.screen ? p.screen.name : '', lines[0]));
       var first = (lines[0] && lines[0].widgets) || [];
       var cols = p.layout.columns || 12;
-      var hd = el('div', 'rowsHead');
-      hd.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
-      first.forEach(function (w) {
-        var c = el('div', null, w.type === 'LineStatus' ? 'Line · order' : w.label);
-        c.style.gridColumn = w.col + ' / span ' + w.colSpan; c.style.textAlign = w.type === 'LineStatus' ? 'left' : 'center';
-        hd.appendChild(c);
-      });
-      root.appendChild(hd);
+      // Tables carry their own column titles, so a layout of week tables needs no heading row
+      var ownHeads = first.length > 0 && first.every(function (w) { return w.type === 'WeekTable'; });
+      if (!ownHeads) {
+        var hd = el('div', 'rowsHead');
+        hd.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+        first.forEach(function (w) {
+          var c = el('div', null, w.type === 'LineStatus' ? 'Line · order' : w.label);
+          c.style.gridColumn = w.col + ' / span ' + w.colSpan; c.style.textAlign = w.type === 'LineStatus' ? 'left' : 'center';
+          hd.appendChild(c);
+        });
+        root.appendChild(hd);
+      }
       var body = el('div', 'rowsBody');
-      var availH = 1080 - 96 - 56 - 30;
+      var availH = 1080 - 96 - (ownHeads ? 0 : 56) - 30;
       body.style.height = (availH + 30) + 'px';
       var rowH = (availH - 12 * Math.max(0, lines.length - 1)) / Math.max(1, lines.length);
       lines.forEach(function (ln) {
