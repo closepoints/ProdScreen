@@ -1,6 +1,6 @@
 /* ClosePoints Production Screens – screen app.
    Reads the device state from the local agent (/api/state) and draws the payload that
-   Business Central built. All numbers, texts and colours arrive ready-made; this file
+   Business Central built. All numbers, texts and colors arrive ready-made; this file
    only lays them out. Without an agent or without a hub it runs the built-in demo.
    The same file runs inside Business Central (page Screen Viewer, "Show Here"): there
    window.ClosePointsEmbedded is set, nothing is fetched, and Business Central hands the
@@ -141,7 +141,7 @@
   }
 
   // Hourly and cumulative output against plan in one chart: per hour a plan bar (outline) and an
-  // actual bar (coloured by the pace rule), on the left axis; the running totals of plan (dashed)
+  // actual bar (colored by the pace rule), on the left axis; the running totals of plan (dashed)
   // and actual (solid, up to now) as lines on the right axis.
   function comboWidget(w, t, box) {
     t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
