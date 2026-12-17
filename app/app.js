@@ -1,15 +1,21 @@
 /* ClosePoints Production Screens – screen app.
    Reads the device state from the local agent (/api/state) and draws the payload that
    Business Central built. All numbers, texts and colours arrive ready-made; this file
-   only lays them out. Without an agent or without a hub it runs the built-in demo. */
+   only lays them out. Without an agent or without a hub it runs the built-in demo.
+   The same file runs inside Business Central (page Screen Viewer, "Show Here"): there
+   window.ClosePointsEmbedded is set, nothing is fetched, and Business Central hands the
+   payload in through window.ClosePointsScreen.show(). */
 (function () {
   'use strict';
 
-  var stage = document.getElementById('stage');
+  var embedded = !!window.ClosePointsEmbedded;
+  var stage = embedded ? null : document.getElementById('stage');
   // ?demo=0..4 pins one demo view (0 one line, 1 rows, 2 plant, 3 and 4 other lines)
   var pinnedDemo = parseInt(new URLSearchParams(location.search).get('demo'), 10);
+  // ?light=1 shows the demo on a white background
+  var pinnedLight = new URLSearchParams(location.search).get('light') === '1';
   var app = { state: null, bootVersion: null, reloadToken: null, demo: false, demoStart: Date.now(),
-              planReached: {}, celebrateUntil: 0, celebrateText: '', lastPayloadKey: '' };
+              planReached: {}, celebrateUntil: 0, celebrateText: '', lastPayloadKey: '', light: false };
 
   // ---------- helpers ----------
   function el(tag, cls, text) {
@@ -31,6 +37,7 @@
 
   // Scale the 1920 x 1080 stage to whatever the TV reports.
   function fit() {
+    if (!stage) { return; }
     var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
     stage.style.transform = 'translate(' + ((window.innerWidth - 1920 * s) / 2) + 'px,' +
       ((window.innerHeight - 1080 * s) / 2) + 'px) scale(' + s + ')';
@@ -140,7 +147,10 @@
     t.classList.remove('fill', 'green', 'amber', 'red', 'blue');
     t.classList.add('combo');
     var series = w.series || [];
+    // Standard hours get one decimal and the unit on the axes; pieces and weights are whole numbers,
+    // and a weight unit (lbs, kg) is shown with the current value.
     var unit = w.unit === 'h' ? ' h' : '';
+    var valueUnit = (w.unit && w.unit !== 'h' && w.unit !== 'pcs') ? ' ' + w.unit : unit;
     var head = el('div', 'combo-head');
     head.appendChild(el('div', 'lbl muted', w.label || 'Hourly and cumulative output'));
     var legend = el('div', 'combo-legend');
@@ -217,7 +227,7 @@
       svg += '<circle cx="' + lx + '" cy="' + ly + '" r="' + (font * 0.3) + '" class="cdot"/>';
       var planNow = la.planTotal || 0;
       svg += '<text x="' + lx + '" y="' + Math.max(font, ly - font * 0.6) + '" text-anchor="middle" class="cval">' + fmt(la.actualTotal) +
-        (planNow ? ' / ' + fmt(planNow) : '') + '</text>';
+        (planNow ? ' / ' + fmt(planNow) : '') + (valueUnit !== unit ? valueUnit : '') + '</text>';
     }
     svg += '</svg>';
     var chart = el('div', 'combo-chart');
@@ -228,7 +238,7 @@
   function twoBarsWidget(w, t) {
     t.appendChild(el('div', 'lbl', w.label || 'Time vs output'));
     var g = el('div', 'twobars');
-    [['Time', w.timePct, '#111'], ['Output', w.outputPct, '#fff']].forEach(function (r) {
+    [['Time', w.timePct, '#111'], ['Output', w.outputPct, 'var(--hi)']].forEach(function (r) {
       g.appendChild(el('span', null, r[0]));
       var tr = el('div', 't'); var f = el('div'); f.style.width = Math.min(100, r[1] || 0) + '%'; f.style.background = r[2];
       tr.appendChild(f); g.appendChild(tr);
@@ -289,7 +299,7 @@
       var c = it.state === 'stopped' ? 'red' : (it.state === 'changeover' ? 'blue' : (it.state === 'offShift' || it.state === 'noOrder' ? 'neutral' : it.color));
       var lt = el('div', 'lt');
       lt.style.background = colorVar(c);
-      lt.style.color = c === 'amber' ? '#111' : '#fff';
+      lt.style.color = (c === 'amber' || (c === 'neutral' && app.light)) ? '#111' : '#fff';
       var top = el('div', 'top');
       var nm = el('span', 'n nm', it.name); nm.style.fontSize = Math.min(44, th * 0.24, tw / (Math.max(4, it.name.length) * 0.5)) + 'px';
       top.appendChild(nm);
@@ -543,19 +553,27 @@
     var payload = null;
     if (app.demo || s.mode === 'demo' || s.mode === 'noHub') {
       payload = window.ClosePointsDemo.payload(new Date(), app.demoStart, isNaN(pinnedDemo) ? -1 : pinnedDemo);
+      if (pinnedLight && payload.screen) { payload.screen.background = 'white'; }
     } else if (s.mode === 'pairing') {
       view = pairingScreen(s);
     } else if (s.payload) {
       payload = s.payload;
     } else if (s.mode === 'paired') {
       view = messageScreen('Paired', 'Waiting for the first data from Business Central…', s);
+    } else if (embedded) {
+      view = messageScreen('Loading…', 'Calculating the figures in Business Central');
     } else {
       view = messageScreen('Starting…', 'Connecting to the ClosePoints hub', s);
     }
 
     stage.innerHTML = '';
+    // White background (Business Central: screen field Background), for example for a meeting room
+    app.light = !!(payload && payload.screen && payload.screen.background === 'white');
+    stage.classList.toggle('light', app.light);
+    document.body.style.background = app.light ? '#dfe4ea' : '';
     if (payload) {
-      if (payload.screen && payload.screen.screenOn === false) {
+      // Outside its on-hours a TV goes black; inside Business Central the screen always shows
+      if (payload.screen && payload.screen.screenOn === false && !embedded) {
         stage.style.background = '#000';
         return;
       }
@@ -567,7 +585,7 @@
         st.appendChild(el('div', 'box', '⚠ DATA ' + Math.round(age / 60) + ' MIN OLD'));
         stage.appendChild(st);
       }
-      if (app.demo || s.mode === 'demo' || s.mode === 'noHub') {
+      if (!embedded && (app.demo || s.mode === 'demo' || s.mode === 'noHub')) {
         stage.appendChild(el('div', 'badge', s.mode === 'noHub' ? 'DEMO · hub not reachable yet · ' + (s.ip || '') : 'DEMO'));
       }
     } else if (view) {
@@ -594,6 +612,17 @@
   // Asks the local agent every second. The screen is drawn again at once when new data arrived
   // (or the mode changed), and every 5 seconds anyway for what depends on the time.
   var lastDraw = { key: null, at: 0 };
+  function redrawIfDue() {
+    var s = app.state || {};
+    var key = [app.demo, s.mode, s.payloadReceivedAt, s.accessCode, s.identifyUntil, pageIndex(s.payload)].join('|');
+    var now = Date.now();
+    if (key !== lastDraw.key || now - lastDraw.at >= 5000) {
+      lastDraw.key = key;
+      lastDraw.at = now;
+      draw();
+    }
+  }
+
   function poll() {
     fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
       if (app.bootVersion === null) { app.bootVersion = s.version; app.reloadToken = s.reloadToken; }
@@ -602,19 +631,31 @@
       app.state = s;
     }).catch(function () {
       app.demo = true; // opened without the agent, e.g. on a laptop: show the demo
-    }).then(function () {
-      var s = app.state || {};
-      var key = [app.demo, s.mode, s.payloadReceivedAt, s.accessCode, s.identifyUntil, pageIndex(s.payload)].join('|');
-      var now = Date.now();
-      if (key !== lastDraw.key || now - lastDraw.at >= 5000) {
-        lastDraw.key = key;
-        lastDraw.at = now;
-        draw();
-      }
-    });
+    }).then(redrawIfDue);
   }
 
-  poll();
-  setInterval(poll, 1000);
-  setInterval(tickClocks, 1000);
+  if (embedded) {
+    // Inside Business Central: the page creates the stage and hands in each new payload.
+    window.ClosePointsScreen = {
+      start: function (container) {
+        stage = el('div');
+        stage.id = 'stage';
+        container.appendChild(stage);
+        fit();
+        redrawIfDue();
+        setInterval(redrawIfDue, 1000);
+        setInterval(tickClocks, 1000);
+      },
+      show: function (payload) {
+        app.demo = false;
+        app.state = { mode: 'paired', payload: payload, payloadReceivedAt: Date.now() };
+        redrawIfDue();
+      },
+      fit: fit
+    };
+  } else {
+    poll();
+    setInterval(poll, 1000);
+    setInterval(tickClocks, 1000);
+  }
 })();

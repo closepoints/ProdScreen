@@ -15,7 +15,12 @@ Business Central ──(on every change + refresh: PUT payload)──▶ hub (cl
   Condensed, SIL OFL), so the screen works offline.
 * **Demo** – without a hub (or with `"demoMode": true`) the app runs a built-in bakery demo that
   cycles through the three standard layouts. Open `app/index.html?demo=0` (or 1, 2) in any browser
-  to look at a single view.
+  to look at a single view; add `&light=1` for the white background.
+* **The same app inside Business Central** – the BC app's *Show Here* page runs `app/app.js` and
+  `app/style.css` as a control add-in (copies in the BC repo, `src/Screen/ControlAddIn`), with
+  `window.ClosePointsEmbedded` set: nothing is fetched and Business Central hands in the payload through
+  `window.ClosePointsScreen.show()`. Change both copies together.
+* **Background** – `screen.background` in the payload: `black` (default) or `white`.
 * **kiosk/**, **system/** – cage (Wayland kiosk compositor) + Chromium on tty1 as user `kiosk`,
   the agent as system user `cpscreen`, and an update timer.
 

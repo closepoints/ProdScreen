@@ -10,6 +10,7 @@
 :root {
   --bg: #0b0e13; --panel: #151a22; --panel2: #1c222c; --line: #2a3240; --text: #e8ecf1; --muted: #8a94a3;
   --green: #1e9e5a; --amber: #e0a800; --red: #d64045; --blue: #3e6fd8; --neutral: #1c222c;
+  --hi: #fff; --hdr: #141922; --nowband: rgba(255, 255, 255, 0.06);
   --num: "Barlow SC", "Inter", "DejaVu Sans", sans-serif;
 }
 * { box-sizing: border-box; }
@@ -18,13 +19,13 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor
 *, *::before, *::after { cursor: none !important; }
 body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
 
-#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--bg); transform-origin: 0 0; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--bg); color: var(--text); transform-origin: 0 0; overflow: hidden; }
 .n { font-family: var(--num); font-weight: 800; line-height: 0.9; font-variant-numeric: tabular-nums; }
 .lbl { font-size: 30px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .muted { color: var(--muted); }
 
 /* ---------- header bar (rows / aggregated) ---------- */
-.hdr { height: 96px; display: flex; align-items: center; gap: 32px; padding: 0 28px; background: #141922; }
+.hdr { height: 96px; display: flex; align-items: center; gap: 32px; padding: 0 28px; background: var(--hdr); }
 .hdr .title { font-size: 66px; }
 .hdr .shift { font-size: 32px; color: var(--muted); white-space: nowrap; }
 .hdr .bar { flex: 1; height: 20px; background: var(--line); border-radius: 10px; overflow: hidden; }
@@ -146,17 +147,28 @@ body { font-family: "Inter", "DejaVu Sans", sans-serif; color: var(--text); -web
 .combo-legend i { display: inline-block; width: 26px; height: 14px; border-radius: 3px; }
 .combo-legend .sw-actual { background: var(--green); }
 .combo-legend .sw-plan { border: 3px solid var(--muted); }
-.combo-legend .sw-cum { height: 0; border-top: 5px solid #fff; border-radius: 0; }
+.combo-legend .sw-cum { height: 0; border-top: 5px solid var(--hi); border-radius: 0; }
 .combo-legend .sw-cumplan { height: 0; border-top: 4px dashed var(--muted); border-radius: 0; }
 .combo-chart { flex: 1; min-height: 0; }
 .combo-chart svg { display: block; font-family: var(--num); }
 .combo-chart .cg { stroke: var(--line); stroke-width: 2; }
 .combo-chart .ca { fill: var(--muted); }
 .combo-chart .cnowt { fill: var(--text); font-weight: 700; }
-.combo-chart .cnow { fill: rgba(255, 255, 255, 0.06); }
+.combo-chart .cnow { fill: var(--nowband); }
 .combo-chart .cplan { fill: none; stroke: var(--muted); stroke-width: 3; }
 .combo-chart .cline { fill: none; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
-.combo-chart .cline-actual { stroke: #fff; }
+.combo-chart .cline-actual { stroke: var(--hi); }
 .combo-chart .cline-plan { stroke: var(--muted); stroke-dasharray: 12 10; stroke-width: 4; }
-.combo-chart .cdot { fill: #fff; }
+.combo-chart .cdot { fill: var(--hi); }
 .combo-chart .cval { fill: var(--text); font-weight: 700; stroke: var(--panel); stroke-width: 8px; paint-order: stroke; }
+
+/* White background (screen field Background = White), for example for a meeting room or a projector */
+#stage.light {
+  --bg: #eef1f5; --panel: #ffffff; --panel2: #f4f6f9; --line: #d3d9e1; --text: #141a22; --muted: #5b6676;
+  --neutral: #e4e8ee; --hi: #141a22; --hdr: #ffffff; --nowband: rgba(20, 26, 34, 0.05);
+}
+#stage.light .hdr { box-shadow: 0 1px 0 var(--line); }
+#stage.light .tile:not(.border) { box-shadow: 0 1px 2px rgba(16, 24, 40, 0.10), 0 0 0 1px #dde2e9; }
+#stage.light .tile.border { background: #fff; }
+#stage.light .band .bstate { background: rgba(0, 0, 0, 0.08); }
+#stage.light .stale { background: rgba(238, 241, 245, 0.75); }
